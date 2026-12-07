@@ -1,0 +1,5 @@
+__pycache__/
+.venv/
+.codex/
+/data/
+/data.zip
