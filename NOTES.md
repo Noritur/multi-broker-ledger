@@ -16,6 +16,6 @@ FIFO pools lots across brokers. The first TSLA sale covers 30 of its 50 shares. 
 
 ## Time and next step
 
-Implementation and verification took approximately 8 minutes of elapsed time after planning. Two AI agents worked on imports and finance in parallel. Integration included an independent check of every report against the source exports and historical rates.
+Implementation through fresh-clone verification took about 10 minutes of elapsed time after planning. Two AI agents worked on imports and finance in parallel. All 21 tests passed offline on Python 3.11. The real run used one Frankfurter request. All three regenerated CSVs matched the committed files byte for byte, and a separate calculation checked every ticker against the original exports and historical rates.
 
 For repeatable offline runs, the next change would be to save the dated ECB response alongside a run and allow replay from that snapshot. The current CLI fetches historical rates for each run that contains non-USD trades.
