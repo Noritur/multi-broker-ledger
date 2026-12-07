@@ -3,10 +3,10 @@
 from collections import deque
 from decimal import Decimal
 
-from .model import Anomaly, PnlRow
+from .model import Anomaly, PnlRow, PricedTrade
 
 
-def calculate_pnl(priced_trades):
+def calculate_pnl(priced_trades: list[PricedTrade]) -> tuple[list[PnlRow], list[Anomaly]]:
     """Consume trades chronologically and return ticker rows and oversell anomalies."""
     positions = {}
     anomalies = []

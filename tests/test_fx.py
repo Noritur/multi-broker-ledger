@@ -6,7 +6,7 @@ from io import BytesIO
 from unittest.mock import patch
 from urllib.error import URLError
 
-from ledger.fx import price_trades
+from ledger.fx import _fetch_rates, price_trades
 from ledger.model import Trade
 
 
@@ -48,6 +48,14 @@ class FxTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'PLN'):
                 price_trades([trade('PLN')])
         self.assertEqual(request.call_count, 10)
+
+    def test_frankfurter_returns_prior_publication_before_range_start(self):
+        with patch('ledger.fx.urlopen', return_value=response({'2026-04-02': {'USD': 1.1525, 'PLN': 4.2855}})):
+            rates = _fetch_rates(date(2026, 4, 4), date(2026, 4, 6))
+        self.assertIn(date(2026, 4, 2), rates)
+        with patch('ledger.fx.urlopen', return_value=response({'2026-04-07': {'USD': 1.2}})):
+            with self.assertRaises(ValueError):
+                _fetch_rates(date(2026, 4, 4), date(2026, 4, 6))
 
     def test_bad_response_and_network_failure(self):
         for body in [b'not json', b'{"base":"EUR","rates":{"2026-04-02":{"USD":0}}}']:
