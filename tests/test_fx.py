@@ -1,7 +1,9 @@
 import json
 import unittest
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from decimal import Decimal as D
+from http.client import IncompleteRead
 from io import BytesIO
 from unittest.mock import patch
 from urllib.error import URLError
@@ -56,6 +58,18 @@ class FxTests(unittest.TestCase):
         with patch('ledger.fx.urlopen', return_value=response({'2026-04-07': {'USD': 1.2}})):
             with self.assertRaises(ValueError):
                 _fetch_rates(date(2026, 4, 4), date(2026, 4, 6))
+
+    def test_minimum_date_missing_rate_is_clear_error(self):
+        earliest = replace(trade('EUR'), executed_at_utc=datetime.min.replace(tzinfo=timezone.utc))
+        with patch('ledger.fx.urlopen', return_value=response({})) as request:
+            with self.assertRaisesRegex(ValueError, 'No previous Frankfurter rate'):
+                price_trades([earliest])
+        self.assertEqual(request.call_count, 1)
+
+    def test_incomplete_response_is_network_error(self):
+        with patch('ledger.fx.urlopen', side_effect=IncompleteRead(b'partial')):
+            with self.assertRaisesRegex(OSError, 'Frankfurter request failed'):
+                price_trades([trade('EUR')])
 
     def test_bad_response_and_network_failure(self):
         for body in [b'not json', b'{"base":"EUR","rates":{"2026-04-02":{"USD":0}}}']:

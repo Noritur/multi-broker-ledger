@@ -4,6 +4,7 @@ from bisect import bisect_right
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 import json
+from http.client import HTTPException
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -18,7 +19,7 @@ def _fetch_rates(start: date, end: date) -> dict[date, dict[str, Decimal]]:
     try:
         with urlopen(url, timeout=30) as response:
             data = json.load(response, parse_float=Decimal, parse_int=Decimal)
-    except (OSError, URLError) as exc:
+    except (OSError, URLError, HTTPException) as exc:
         raise OSError(f"Frankfurter request failed: {exc}") from exc
     except (ValueError, UnicodeError) as exc:
         raise ValueError("Invalid Frankfurter JSON response") from exc
@@ -50,7 +51,8 @@ def price_trades(trades: list[Trade]) -> list[PricedTrade]:
     foreign = [t for t in trades if t.currency != "USD"]
     rates = {}
     if foreign:
-        start = min(t.executed_at_utc.date() for t in foreign) - timedelta(days=14)
+        first_day = min(t.executed_at_utc.date() for t in foreign)
+        start = first_day - timedelta(days=min(14, (first_day - date.min).days))
         end = max(t.executed_at_utc.date() for t in foreign)
         for attempt in range(_MAX_REQUESTS):
             rates.update(_fetch_rates(start, end))
@@ -61,11 +63,11 @@ def price_trades(trades: list[Trade]) -> list[PricedTrade]:
                        if not bisect_right(rate_days[trade.currency], trade.executed_at_utc.date())]
             if not missing:
                 break
-            if attempt == _MAX_REQUESTS - 1:
+            if attempt == _MAX_REQUESTS - 1 or start == date.min:
                 currencies = ", ".join(sorted({t.currency for t in missing}))
                 raise ValueError(f"No previous Frankfurter rate for: {currencies}")
             end = start - timedelta(days=1)
-            start = end - timedelta(days=29)
+            start = end - timedelta(days=min(29, (end - date.min).days))
     result = []
     for trade in trades:
         day = trade.executed_at_utc.date()
