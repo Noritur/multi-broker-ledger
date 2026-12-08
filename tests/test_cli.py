@@ -55,6 +55,27 @@ class LedgerCliTests(unittest.TestCase):
         subprocess.run(self.command, check=True, capture_output=True)
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.out.iterdir()})
 
+    def test_share_class_matches_across_brokers_without_merging_classes(self):
+        (self.data / "broker_a.csv").write_text(
+            "Date,Symbol,Side,Quantity,Price,Commission\n"
+            "04/01/2026,BRK.A,BUY,1,80,0\n"
+            "04/01/2026,BRK.B,BUY,1,100,0\n", encoding="utf-8"
+        )
+        (self.data / "broker_b.csv").write_text(
+            "Trade Date;Instrument;Direction;Quantity;Price;Currency;Fee\n"
+            "02.04.2026;brk.b.us;Sell;1;120,00;USD;0\n", encoding="utf-8"
+        )
+        (self.data / "broker_c.json").write_text('{"orders":[]}', encoding="utf-8")
+
+        subprocess.run(self.command, check=True, capture_output=True)
+
+        self.assertEqual(self.read_report("anomalies.csv"), [])
+        self.assertEqual(
+            [(row["ticker"], row["realized_pnl_usd"], row["open_quantity"])
+             for row in self.read_report("pnl.csv")],
+            [("BRK.A", "0.00", "1.00"), ("BRK.B", "20.00", "0.00")],
+        )
+
     def test_missing_input_reports_error_and_preserves_previous_output(self):
         self.out.mkdir()
         report = self.out / "ledger.csv"

@@ -58,6 +58,26 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(trade.price, Decimal("1179.46"))
         self.assertEqual(trade.fee, Decimal(0))
 
+    def test_broker_b_grouping_in_quantity_price_and_fee(self):
+        rejected = [
+            "06.04.2026;SAP.DE;BUY;1 2 3,4;100;USD;1",
+            "06.04.2026;SAP.DE;BUY;5;12 34,56;USD;1",
+            "06.04.2026;SAP.DE;BUY;5;100;USD;1,2 345",
+        ]
+        accepted = "06.04.2026;SAP.DE;BUY;1 200,50;237.24;USD;-1\u00a0234,56"
+        self.write("broker_b.csv", "\n".join([B_HEADER, *rejected, accepted]))
+
+        trades, anomalies = parse_input(self.data)
+
+        self.assertEqual(anomalies, [
+            Anomaly("broker_b.csv", n, "unparseable_number", raw)
+            for n, raw in enumerate(rejected, start=2)
+        ])
+        [trade] = trades
+        self.assertEqual(trade.trade_id, "B-5")
+        self.assertEqual((trade.quantity, trade.price, trade.fee),
+                         (Decimal("1200.50"), Decimal("237.24"), Decimal("-1234.56")))
+
     def test_json_preserves_raw_precision_whitespace_and_fill_ordinals(self):
         precise_fill = (
             '{\r\n\t"executed_at": "2026-04-06T00:15:00+02:00", '

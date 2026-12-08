@@ -2,6 +2,7 @@
 
 import csv
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
@@ -14,6 +15,8 @@ from .model import Anomaly, Trade
 _DATE_FORMATS = {"A": "%m/%d/%Y", "B": "%d.%m.%Y"}
 _SIDES = {"B": "BUY", "BUY": "BUY", "S": "SELL", "SELL": "SELL"}
 _CURRENCIES = {"USD", "EUR", "PLN", "CHF", "GBP"}
+_EXCHANGE_SUFFIXES = {"US", "NL", "PL", "CH", "DE", "GB"}
+_GROUPED_NUMBER = re.compile(r"[+-]?\d{1,3}(?:\s+\d{3})+(?:[.,]\d*)?(?:[eE][+-]?\d+)?")
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _ONE_SECOND = timedelta(seconds=1)
 
@@ -229,7 +232,10 @@ def _number(value: object, broker: str) -> Decimal:
     else:
         text = _text(value)
         if broker == "B":
-            text = "".join(text.split()).replace(",", ".")
+            groups = text.split()
+            if len(groups) > 1 and not _GROUPED_NUMBER.fullmatch(text):
+                raise _InvalidTrade("unparseable_number")
+            text = "".join(groups).replace(",", ".")
         if not text or "_" in text:
             raise _InvalidTrade("unparseable_number")
         try:
@@ -244,7 +250,10 @@ def _number(value: object, broker: str) -> Decimal:
 
 def _normalize(record: _Record) -> Trade:
     executed_at = _utc_datetime(record.executed_at, record.broker)
-    ticker = _text(record.ticker).rsplit(".", 1)[0].strip().upper()
+    ticker = _text(record.ticker).upper()
+    symbol, dot, suffix = ticker.rpartition(".")
+    if dot and suffix in _EXCHANGE_SUFFIXES:
+        ticker = symbol.rstrip()
     if not ticker:
         raise _InvalidTrade("missing_ticker")
     side = _SIDES.get(_text(record.side).upper())
